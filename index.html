@@ -1,0 +1,667 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0f14">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>FD-200 Web Console (unofficial)</title>
+<style>
+  :root{
+    --bg:#0b0f14; --panel:#131a22; --panel2:#18212b; --line:#243040; --text:#e6edf3; --dim:#8b98a8;
+    --accent:#3fd0a4; --accent2:#4aa8ff; --warn:#ffb547; --bad:#ff5d5d; --radius:18px;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg);color:var(--text);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-tap-highlight-color:transparent}
+  body{padding:env(safe-area-inset-top) env(safe-area-inset-right) calc(env(safe-area-inset-bottom) + 96px) env(safe-area-inset-left);min-height:100vh}
+  header{display:flex;align-items:center;gap:12px;padding:14px 16px 6px}
+  header h1{font-size:18px;margin:0;font-weight:650;letter-spacing:.2px}
+  header .sub{font-size:12px;color:var(--dim)}
+  .dot{width:10px;height:10px;border-radius:50%;background:#555;box-shadow:0 0 0 3px #ffffff10;flex:none}
+  .dot.on{background:var(--accent);box-shadow:0 0 12px var(--accent)}
+  .dot.busy{background:var(--warn);animation:pulse 1s infinite}
+  @keyframes pulse{50%{opacity:.35}}
+  .spacer{flex:1}
+  button{font:inherit;color:inherit;border:0;border-radius:14px;padding:12px 16px;background:var(--panel2);cursor:pointer}
+  button:disabled{opacity:.4;cursor:default}
+  button.primary{background:linear-gradient(135deg,var(--accent),#2bb38c);color:#04110c;font-weight:700}
+  button.danger{background:linear-gradient(135deg,#ff6b6b,#e03e3e);color:#fff;font-weight:800}
+  button.ghost{background:transparent;border:1px solid var(--line)}
+  button.icon{padding:10px 12px}
+  main{padding:8px 14px;display:grid;gap:14px;max-width:720px;margin:0 auto}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:16px}
+  .hero{display:grid;grid-template-columns:auto 1fr;gap:16px;align-items:center}
+  .ring{position:relative;width:150px;height:150px}
+  .ring svg{transform:rotate(-90deg)}
+  .ring .center{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+  .ring .big{font-size:34px;font-weight:750;font-variant-numeric:tabular-nums}
+  .ring .unit{font-size:13px;color:var(--dim);margin-top:-4px}
+  .state{display:inline-flex;align-items:center;gap:8px;padding:6px 12px;border-radius:999px;background:var(--panel2);font-weight:650;font-size:14px}
+  .state.run{background:#3fd0a41f;color:var(--accent)}
+  .state.done{background:#4aa8ff1f;color:var(--accent2)}
+  .state.err{background:#ff5d5d22;color:var(--bad)}
+  .kv{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+  .kv div{background:var(--panel2);border-radius:12px;padding:10px 12px}
+  .kv b{display:block;font-size:22px;font-variant-numeric:tabular-nums;font-weight:700}
+  .kv span{font-size:12px;color:var(--dim)}
+  .grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+  .stat{background:var(--panel2);border-radius:12px;padding:12px}
+  .stat b{display:block;font-size:20px;font-variant-numeric:tabular-nums}
+  .stat span{font-size:12px;color:var(--dim)}
+  h2{font-size:14px;color:var(--dim);font-weight:600;margin:0 0 10px;text-transform:uppercase;letter-spacing:.8px}
+  canvas{width:100%;height:180px;display:block}
+  .legend{display:flex;gap:14px;font-size:12px;color:var(--dim);margin-top:6px}
+  .legend i{display:inline-block;width:10px;height:3px;border-radius:2px;margin-right:6px;vertical-align:middle}
+  .banner{border-radius:14px;padding:12px 14px;font-size:14px}
+  .banner.err{background:#ff5d5d1c;border:1px solid #ff5d5d66}
+  .banner.info{background:#4aa8ff14;border:1px solid #4aa8ff44}
+  .banner.warn{background:#ffb5471a;border:1px solid #ffb54766}
+  .hidden{display:none!important}
+  .fab{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom) + 16px);width:min(92vw,420px);padding:18px;font-size:18px;border-radius:18px;box-shadow:0 10px 30px #0008;z-index:5}
+  .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  .muted{color:var(--dim);font-size:13px}
+  pre{background:#070a0e;border-radius:12px;padding:10px;font-size:11px;max-height:240px;overflow:auto;white-space:pre-wrap;word-break:break-all;margin:8px 0 0}
+  /* sheet */
+  .scrim{position:fixed;inset:0;background:#000a;z-index:10;display:flex;align-items:flex-end;justify-content:center}
+  .sheet{background:var(--panel);border-top-left-radius:24px;border-top-right-radius:24px;width:100%;max-width:720px;padding:20px 18px calc(env(safe-area-inset-bottom) + 18px);max-height:90vh;overflow:auto}
+  .sheet h3{margin:0 0 14px;font-size:20px}
+  .field{margin:14px 0}
+  .field label{display:flex;justify-content:space-between;font-size:14px;color:var(--dim);margin-bottom:8px}
+  .field label b{color:var(--text);font-size:18px;font-variant-numeric:tabular-nums}
+  .chips{display:flex;flex-wrap:wrap;gap:8px}
+  .chips button{padding:9px 13px;border-radius:12px;font-variant-numeric:tabular-nums}
+  .chips button.sel{background:var(--accent);color:#04110c;font-weight:700}
+  input[type=range]{width:100%;accent-color:var(--accent)}
+  .presets{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
+  footer{max-width:720px;margin:6px auto 0;padding:0 16px;font-size:12px;color:var(--dim)}
+  #help{margin-left:14px!important;margin-right:14px!important}
+  @media(min-width:748px){#help{margin-left:auto!important;margin-right:auto!important}}
+  details{border-top:1px solid var(--line);padding:10px 0}
+  details summary{cursor:pointer;list-style:none}
+  details summary::before{content:'▸ ';color:var(--dim)}
+  details[open] summary::before{content:'▾ '}
+  details ul,details ol{padding-left:20px;margin:8px 0}
+  code{background:var(--panel2);padding:1px 5px;border-radius:6px}
+  a{color:var(--accent2)}
+  @media (max-width:380px){.ring{width:124px;height:124px}.ring svg{width:124px;height:124px}.ring .big{font-size:28px}}
+</style>
+</head>
+<body>
+<header>
+  <div id="dot" class="dot"></div>
+  <div>
+    <h1>FD-200 Console</h1>
+    <div class="sub" id="devname">Not connected · unofficial</div>
+  </div>
+  <div class="spacer"></div>
+  <button class="ghost hidden" id="btnInstall" style="padding:8px 12px;font-size:14px">Install app</button>
+  <button class="icon ghost" id="btnMenu" aria-label="More">⋯</button>
+</header>
+
+<main>
+  <div id="bannerNoBt" class="banner warn hidden"><div id="noBtText"></div><div style="margin-top:8px">You can still try <a href="#" id="lnkDemo2">demo mode</a> or read <a href="#help" id="lnkHelp">Help</a>.</div></div>
+  <div id="bannerErr" class="banner err hidden"></div>
+  <div id="bannerInfo" class="banner info hidden"></div>
+
+  <section class="card" id="connectCard">
+    <h2>Connect</h2>
+    <p class="muted" style="margin-top:0">First time on this phone: plug a battery into the FD-200, then <b>hold the left and right buttons together</b> until the light <b>blinks blue</b> (binding mode). Tap Connect right away and pick the ISDT FD200. The light turns <b>white</b> once connected.</p>
+    <div class="row">
+      <button class="primary" id="btnConnect">Connect FD-200</button>
+      <button class="ghost" id="btnDemo">Demo mode</button>
+    </div>
+  </section>
+
+  <section class="card hidden" id="liveCard">
+    <div class="hero">
+      <div class="ring">
+        <svg width="150" height="150" viewBox="0 0 150 150">
+          <circle cx="75" cy="75" r="64" fill="none" stroke="#243040" stroke-width="12"/>
+          <circle id="ringArc" cx="75" cy="75" r="64" fill="none" stroke="url(#g)" stroke-width="12" stroke-linecap="round" stroke-dasharray="402" stroke-dashoffset="402"/>
+          <defs><linearGradient id="g" x1="0" x2="1"><stop offset="0" stop-color="#3fd0a4"/><stop offset="1" stop-color="#4aa8ff"/></linearGradient></defs>
+        </svg>
+        <div class="center"><div class="big" id="vW">0</div><div class="unit">watts</div><div class="unit" id="vPct" style="margin-top:2px">0%</div></div>
+      </div>
+      <div>
+        <div id="state" class="state">Standby</div>
+        <div class="kv">
+          <div><b id="vA">0.0</b><span>amps</span></div>
+          <div><b id="vCell">--</b><span>V / cell</span></div>
+          <div><b id="vPack">--</b><span>V pack</span></div>
+          <div><b id="vS">--</b><span>cells</span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="card hidden" id="statsCard">
+    <div class="grid3">
+      <div class="stat"><b id="vTime">00:00:00</b><span>elapsed</span></div>
+      <div class="stat"><b id="vE">--</b><span>this run</span></div>
+      <div class="stat"><b id="vT">--</b><span>temp</span></div>
+      <div class="stat"><b id="vTgt">--</b><span>target V/cell</span></div>
+      <div class="stat"><b id="vSet">--</b><span>set current</span></div>
+      <div class="stat"><b id="vCnt">--</b><span>runs (lifetime)</span></div>
+    </div>
+  </section>
+
+  <section class="card hidden" id="chartCard">
+    <h2>Live graph</h2>
+    <canvas id="chart"></canvas>
+    <div class="legend"><span><i style="background:#3fd0a4"></i>V / cell</span><span><i style="background:#4aa8ff"></i>Watts</span><span class="spacer"></span><button class="ghost" id="btnCsv" style="padding:6px 10px;font-size:12px">Export CSV</button></div>
+  </section>
+
+  <section class="card hidden" id="menuCard">
+    <h2>More</h2>
+    <div class="row">
+      <button class="ghost" id="btnStopAny">Send STOP / clear error</button>
+      <button class="ghost" id="btnDisconnect">Disconnect</button>
+      <button class="ghost" id="btnForget">Forget pairing</button>
+      <button class="ghost" id="btnDebug">Debug log</button>
+    </div>
+    <p class="muted" id="hwinfo"></p>
+    <div id="debugWrap" class="hidden">
+      <div class="row" style="margin-top:8px"><button class="ghost" id="btnCopyLog" style="padding:6px 10px;font-size:12px">Copy log</button><span class="muted">Paste this when something looks wrong.</span></div>
+      <pre id="log"></pre>
+    </div>
+  </section>
+</main>
+
+<section class="card" id="help" style="max-width:720px;margin:14px auto 0">
+  <h2>Help</h2>
+  <details><summary><b>Which browsers work?</b></summary>
+    <p class="muted">This app talks to the FD-200 with <b>Web Bluetooth</b>, a browser feature that not every browser has.</p>
+    <ul class="muted">
+      <li><b>Chrome on Android:</b> works. Recommended.</li>
+      <li><b>Chrome or Edge on Windows, Mac, ChromeOS, Linux:</b> works if the computer has Bluetooth 4.0 or newer. On Linux it may need extra setup.</li>
+      <li><b>Opera:</b> usually works (it's Chrome-based).</li>
+      <li><b>Brave:</b> has it, but <b>turned off by default</b>. See below.</li>
+      <li><b>Samsung Internet and other Android browsers:</b> support varies. If Connect does nothing, use Chrome.</li>
+      <li><b>Firefox:</b> not supported (Mozilla decided against Web Bluetooth). Use Chrome or Edge for this app.</li>
+      <li><b>iPhone / iPad:</b> not supported. Apple doesn't allow Web Bluetooth in any iOS browser, including Chrome for iOS.</li>
+    </ul>
+  </details>
+  <details><summary><b>Using Brave</b></summary>
+    <p class="muted">Brave turns Web Bluetooth off for privacy: less code that could have bugs, and less information websites can learn about your device. To turn it on: open <code>brave://flags</code>, search <b>Web Bluetooth</b>, set <b>Web Bluetooth API</b> to Enabled, and relaunch. Leave the other Bluetooth flags at Default.</p>
+    <p class="muted">The risk is small: a website can never scan or connect silently. You always get a device picker and must choose the device yourself, and Cancel gives the site nothing. If you'd rather keep Brave strict, use Chrome or Edge for just this app.</p>
+  </details>
+  <details><summary><b>Pairing the FD-200</b></summary>
+    <ol class="muted">
+      <li>Plug a battery into the FD-200. It runs on the battery's power and needs at least 7 V.</li>
+      <li>Hold the <b>left and right buttons together</b> until the light <b>blinks blue</b> (binding mode).</li>
+      <li>Tap <b>Connect FD-200</b> soon and pick the ISDT FD200. Binding mode times out.</li>
+      <li>The light turns <b>white</b> when connected. Next time, just tap Connect; no binding mode needed.</li>
+    </ol>
+    <p class="muted">Don't pair the FD-200 in your phone's or PC's Bluetooth settings; the browser handles it. The FD-200 seems to remember one app at a time, so pairing this app may un-pair the ISD GO app (or another phone), and the other way around.</p>
+  </details>
+  <details><summary><b>Troubleshooting</b></summary>
+    <ul class="muted">
+      <li><b>No devices in the picker:</b> is Bluetooth on? Is the FD-200 powered by a battery and in binding mode? On Android, Chrome may also need Location or Nearby devices permission.</li>
+      <li><b>"Pairing refused":</b> put the FD-200 in binding mode and connect again.</li>
+      <li><b>Readings stay blank:</b> disconnect, put it in binding mode, and reconnect. If it still fails, open ⋯ → Debug log → Copy log and share it.</li>
+      <li><b>FD-200 shuts off mid-run on 2S:</b> the pack dropped under about 7 V. Use a cutoff of 3.50 V/cell or higher on 2S.</li>
+    </ul>
+  </details>
+  <details><summary><b>Offline and installing</b></summary>
+    <p class="muted">After the first visit the app works with no internet; Bluetooth never needs it. Install it from the <b>Install app</b> button or the browser menu for a home-screen icon. Updates download automatically the next time you open it online.</p>
+  </details>
+  <details><summary><b>Safety</b></summary>
+    <p class="muted">Lithium batteries can catch fire. Stay with the discharger while it runs, keep the fan area clear, use a non-flammable surface, and double-check the cell count. The FD-200 enforces its own limits (200 W, temperature); this app adds checks on top but is unofficial and comes with no warranty.</p>
+  </details>
+</section>
+
+<footer>
+  Unofficial, community-made. Not affiliated with ISDT. Stay with the discharger and the battery while it runs, and work on a non-flammable surface. Use at your own risk.
+</footer>
+
+<button id="fab" class="fab primary hidden">Start discharge</button>
+
+<div id="sheet" class="scrim hidden">
+  <div class="sheet">
+    <h3>Start discharge</h3>
+    <div class="field"><label>Cells (S) <b id="lS">2S</b></label><div class="chips" id="chipS"></div></div>
+    <div class="field"><label>Stop at (V / cell) <b id="lV">3.80 V</b></label>
+      <input type="range" id="rngV" min="3.30" max="3.80" step="0.05" value="3.80">
+      <div class="presets"><button class="ghost" data-v="3.80">Storage 3.80</button><button class="ghost" data-v="3.70">3.70</button><button class="ghost" data-v="3.50">3.50</button><button class="ghost" data-v="3.30">Min 3.30</button></div>
+    </div>
+    <div class="field"><label>Current <b id="lA">1.0 A</b></label><div class="chips" id="chipA"></div></div>
+    <div class="banner info" id="sumLine"></div>
+    <div class="row" style="margin-top:16px">
+      <button class="ghost" id="btnCancel" style="flex:1">Cancel</button>
+      <button class="primary" id="btnGo" style="flex:2">Start</button>
+    </div>
+  </div>
+</div>
+
+<script>
+'use strict';
+/* =====================================================================
+   Protocol (clean-room, from observed app behaviour)
+   TX: [N] AA 12 LEN CMD DATA.. CHK   CHK=(0x12+LEN+CMD+sum(DATA))&FF, LEN=1+len(DATA)
+   RX: [N] AA 21 LEN DATA(cmd..) CHK  CHK=(0x21+LEN+sum(DATA))&FF
+   Any 0xAA after the sync is doubled. [N] = count of following bytes.
+   ===================================================================== */
+const P = {
+  frame(addr, cmd, payload = []) {
+    const data = [cmd, ...payload];
+    let sum = addr + data.length;
+    for (const b of data) sum += b;
+    const body = [addr, data.length, ...data, sum & 0xff];
+    const out = [0xaa];
+    for (const b of body) { out.push(b); if (b === 0xaa) out.push(0xaa); }
+    return Uint8Array.from([out.length, ...out]);
+  },
+  tx(cmd, payload) { return P.frame(0x12, cmd, payload); },
+  u16: (d, o) => d[o] | (d[o + 1] << 8),
+  i32: (d, o) => (d[o] | (d[o + 1] << 8) | (d[o + 2] << 16) | (d[o + 3] << 24)),
+  le32: v => [v & 255, (v >> 8) & 255, (v >> 16) & 255, (v >>> 24) & 255],
+  hex: a => Array.from(a, b => b.toString(16).padStart(2, '0')).join(' '),
+};
+
+class RxParser {
+  constructor(onFrame) { this.onFrame = onFrame; this.state = 'SYNC'; this.run = 0; }
+  notify(v) {
+    const n = v[0];
+    if (n > v.length - 1) return false;
+    for (let i = 1; i <= n; i++) this.feed(v[i]);
+    return true;
+  }
+  feed(b) {
+    if (b === 0xaa) { this.run++; if (this.run & 1) return; }
+    else { if (this.run & 1) this.state = 'ADDR'; this.run = 0; }
+    switch (this.state) {
+      case 'ADDR': if (b === 0x21) { this.sum = b; this.state = 'LEN'; } else this.state = 'SYNC'; break;
+      case 'LEN': this.rem = b; this.sum += b; this.buf = []; this.state = b ? 'DATA' : 'SYNC'; break;
+      case 'DATA': this.buf.push(b); this.sum += b; if (--this.rem === 0) this.state = 'CHK'; break;
+      case 'CHK': this.state = 'SYNC'; if (b === (this.sum & 0xff)) this.onFrame(this.buf); else log('rx checksum mismatch, dropped'); break;
+    }
+  }
+}
+
+const CMD = { TEST: 0x00, HW: 0xE0, ELEC: 0xE4, WORK: 0xE6, TEMP: 0xE8, TASK: 0xEA, BIND: 0x18 };
+const ERRORS = ['Output overcurrent','Output overvoltage','Output undervoltage','Input overvoltage','Input undervoltage',
+  'Input unstable voltage','Core overvoltage','Core undervoltage','Linking state destroyed','Excessive temperature',
+  'Low temperature','Discharge timeout','Linking state destroyed','Battery node linking error','Battery node connection error','Unknown error'];
+const CURRENTS = [500,1000,1500,2000,2500,3000,3500,4000,4500,5000,10000,15000,20000,25000];
+
+function decode(d) {
+  switch (d[0]) {
+    case 0x01: return { t: 'test' };
+    case 0x19: return { t: 'bind', ok: d[1] === 0, code: d[1] };
+    case 0xE1: {
+      const s = String.fromCharCode(...d.slice(1, 9)).replace(/\0/g, '').trim();
+      const v = o => d.slice(o, o + 4).join('.');
+      return { t: 'hw', model: s, hw: v(9), boot: v(13), fw: v(17) };
+    }
+    case 0xE5: {
+      const long = d.length >= 35;
+      return long ? { t: 'elec', mv: P.i32(d, 10), ma: P.i32(d, 14) }
+                  : { t: 'elec', mv: P.u16(d, 8), ma: P.i32(d, 10) };
+    }
+    case 0xE7: {
+      if (d.length < 37) return { t: 'short', cmd: d[0] };
+      return { t: 'work', state: d[2], pct: Math.min(100, d[3]), mwh: P.i32(d, 8), ms: P.i32(d, 12), chem: d[16],
+        cells: d[17], tgt: P.u16(d, 19), setma: P.i32(d, 21), count: P.u16(d, 25), total: P.i32(d, 31), err: P.u16(d, 35) };
+    }
+    case 0xE9: return { t: 'temp', c: (d[2] << 24) >> 24 };
+    case 0xEB: return { t: 'task', ok: d[2] === 0, code: d[2] };
+    default: return { t: 'other', cmd: d[0] };
+  }
+}
+const respFor = c => (c + 1) & 0xff;
+
+/* ===================== Transport (real BLE or demo) ===================== */
+const SVC = 0xfff0, UUID = n => `0000${n.toString(16)}-0000-1000-8000-00805f9b34fb`;
+
+class BleLink {
+  async open(onData, onClose) {
+    this.dev = await navigator.bluetooth.requestDevice({
+      filters: [{ services: [SVC] }, { namePrefix: 'ISDT' }], optionalServices: [SVC] });
+    this.dev.addEventListener('gattserverdisconnected', onClose);
+    const gatt = await this.dev.gatt.connect();
+    const svc = await gatt.getPrimaryService(SVC);
+    const chars = await svc.getCharacteristics();
+    this.byId = {};
+    for (const c of chars) {
+      const id = c.uuid.slice(4, 8);
+      this.byId[id] = c;
+      log(`char ${id}: ${Object.entries(c.properties).filter(([, v]) => v === true).map(([k]) => k).join(',')}`);
+      if (c.properties.notify || c.properties.indicate) {
+        c.addEventListener('characteristicvaluechanged', e => onData(new Uint8Array(e.target.value.buffer), id));
+        try { await c.startNotifications(); } catch (e) { log(`notify ${id} failed: ${e.message}`); }
+      }
+    }
+    const w = ['fff7', 'fff6', 'fff8'].map(k => this.byId[k]).find(c => c && (c.properties.write || c.properties.writeWithoutResponse));
+    if (!w) throw new Error('No writable FD-200 characteristic found');
+    this.wr = w;
+    this.bindWr = (this.byId.fff8 && (this.byId.fff8.properties.write || this.byId.fff8.properties.writeWithoutResponse)) ? this.byId.fff8 : w;
+    return { name: this.dev.name || 'FD200', id: this.dev.id };
+  }
+  async write(bytes, isBind) {
+    const c = isBind ? this.bindWr : this.wr;
+    if (c.properties.write) await c.writeValueWithResponse(bytes); else await c.writeValueWithoutResponse(bytes);
+  }
+  close() { try { this.dev && this.dev.gatt.disconnect(); } catch {} }
+}
+
+/* Demo device: speaks the same byte protocol so the parser gets exercised. */
+class DemoLink {
+  async open(onData, onClose) {
+    this.onData = onData; this.onClose = onClose;
+    this.s = { state: 0, cells: 2, tgt: 3800, setma: 1000, mv: 7720, ma: 0, mwh: 0, ms: 0, temp: 26, count: 7, total: 412000, err: 0 };
+    this.timer = setInterval(() => this.tick(), 200);
+    return { name: 'ISDT1FD200 (demo)', id: 'demo' };
+  }
+  tick() {
+    const s = this.s;
+    if (s.state === 1) {
+      s.ma = Math.min(s.setma, s.ma + 400); s.ms += 200 * 30; // 30x time-lapse
+      const cell = s.mv / s.cells;
+      s.mv -= (s.ma / 1000) * 0.9; s.mwh += (s.mv * s.ma / 1e6) * (6 / 3600) * 1000; s.temp = Math.min(55, s.temp + 0.05);
+      if (cell <= s.tgt / 1000 * 1000 + 2) { s.state = 5; s.ma = 0; s.count++; }
+    } else { s.ma = 0; s.temp = Math.max(26, s.temp - 0.05); if (s.state === 0) s.mv = Math.min(7720, s.mv + 1); }
+  }
+  reply(cmd, data) { const f = P.frame(0x21, cmd, data); setTimeout(() => this.onData(f, 'fff7'), 30 + Math.random() * 40); }
+  async write(bytes) {
+    const st = { state: 'SYNC', out: null };
+    const p = new RxParserTx(d => st.out = d); p.notify(bytes);
+    const d = st.out; if (!d) return; const s = this.s;
+    switch (d[0]) {
+      case 0x18: return this.reply(0x19, [0]);
+      case 0x00: return this.reply(0x01, [0, 1, 2, 3, 4, 5, 6, 0, 42]);
+      case 0xE0: return this.reply(0xE1, [...'FD200   '].map(c => c.charCodeAt(0)).concat([1,0,0,0, 1,0,0,0, 1,2,3,0]));
+      case 0xE4: { const mv = Math.round(s.mv); return this.reply(0xE5, [0, ...[0,0], ...P.le32(0), mv & 255, mv >> 8, ...P.le32(s.ma), ...new Array(16).fill(0)]); }
+      case 0xE8: return this.reply(0xE9, [0, Math.round(s.temp) & 255, 0, 0]);
+      case 0xE6: {
+        const pct = s.state === 1 ? Math.max(0, Math.min(99, Math.round((7720 - s.mv) / (7720 - s.tgt * s.cells / 1000 * 1000) * 100))) : (s.state === 5 ? 100 : 0);
+        return this.reply(0xE7, [0, s.state, pct, ...P.le32(0), ...P.le32(Math.round(s.mwh)), ...P.le32(s.ms), 1, s.cells, 0,
+          s.tgt & 255, s.tgt >> 8, ...P.le32(s.setma), s.count & 255, s.count >> 8, 0, 0, 0, 0, ...P.le32(s.total), s.err & 255, s.err >> 8]);
+      }
+      case 0xEA: {
+        if (d[2] === 3) { s.state = 0; s.err = 0; s.ma = 0; s.ms = 0; s.mwh = 0; }
+        else if (d[2] === 2) { s.state = 1; s.setma = P.i32(d, 5); s.cells = d[9]; s.tgt = P.u16(d, 10); s.ms = 0; s.mwh = 0; }
+        return this.reply(0xEB, [0, 0]);
+      }
+    }
+  }
+  close() { clearInterval(this.timer); setTimeout(() => this.onClose(), 0); }
+}
+/* parser for device-side (address 0x12) used only by the demo */
+class RxParserTx extends RxParser {
+  feed(b) {
+    if (b === 0xaa) { this.run++; if (this.run & 1) return; } else { if (this.run & 1) this.state = 'ADDR'; this.run = 0; }
+    switch (this.state) {
+      case 'ADDR': if (b === 0x12) { this.sum = b; this.state = 'LEN'; } else this.state = 'SYNC'; break;
+      case 'LEN': this.rem = b; this.sum += b; this.buf = []; this.state = 'DATA'; break;
+      case 'DATA': this.buf.push(b); this.sum += b; if (--this.rem === 0) this.state = 'CHK'; break;
+      case 'CHK': this.state = 'SYNC'; if (b === (this.sum & 0xff)) this.onFrame(this.buf); break;
+    }
+  }
+}
+
+/* ===================== Session: bind + polling loop ===================== */
+const $ = id => document.getElementById(id);
+const logLines = [];
+function log(s) {
+  const t = new Date().toISOString().slice(11, 23);
+  logLines.push(`${t} ${s}`); if (logLines.length > 400) logLines.shift();
+  if (!$('debugWrap').classList.contains('hidden')) { $('log').textContent = logLines.join('\n'); $('log').scrollTop = 1e9; }
+}
+
+const S = { link: null, connected: false, pending: null, userQ: [], rr: 0, fails: 0, work: null, elec: null, temp: null,
+  hist: [], lastSample: 0, bound: false, devId: null, stopping: false };
+
+function tokenFor(id) {
+  const k = 'fd200.token.' + id;
+  let t = localStorage.getItem(k);
+  if (!t) { const a = crypto.getRandomValues(new Uint8Array(16)); t = P.hex(a).replace(/ /g, ''); localStorage.setItem(k, t); }
+  return t.match(/../g).map(h => parseInt(h, 16));
+}
+
+async function connect(demo) {
+  clearBanners();
+  if (demo) $('bannerNoBt').classList.add('hidden');
+  setDot('busy');
+  S.link = demo ? new DemoLink() : new BleLink();
+  const parser = new RxParser(onFrame);
+  try {
+    const info = await S.link.open((v, ch) => { log(`rx ${ch}: ${P.hex(v)}`); parser.notify(v); }, onDisconnected);
+    S.devId = info.id; S.connected = true; S.bound = false; S.fails = 0; S.userQ = []; S.pending = null; S.hist = [];
+    $('devname').textContent = info.name + ' · connected';
+    setDot('on');
+    show(['liveCard', 'statsCard', 'chartCard', 'menuCard'], true); show(['connectCard'], false);
+    // bind first, then once-queries, then polling
+    S.userQ.push({ cmd: CMD.BIND, payload: tokenFor(info.id), bind: true, tries: 0 });
+    S.userQ.push({ cmd: CMD.TEST, payload: [], once: true, tries: 0 });
+    S.userQ.push({ cmd: CMD.HW, payload: [], once: true, tries: 0 });
+    loop();
+  } catch (e) {
+    setDot(''); log('connect failed: ' + e.message);
+    if (e.name !== 'NotFoundError') banner('bannerErr', 'Could not connect: ' + e.message);
+  }
+}
+
+function onDisconnected() {
+  S.connected = false; S.pending = null; setDot('');
+  $('devname').textContent = 'Disconnected';
+  show(['connectCard'], true); $('fab').classList.add('hidden');
+  log('disconnected');
+}
+
+async function loop() {
+  while (S.connected) {
+    const req = S.userQ[0] || [{ cmd: CMD.ELEC, payload: [0] }, { cmd: CMD.TEMP, payload: [0] }, { cmd: CMD.WORK, payload: [0] }][S.rr++ % 3];
+    const ok = await send(req);
+    if (S.userQ[0] === req) {
+      if (ok) S.userQ.shift();
+      else if (++req.tries >= (req.bind ? 3 : 5)) {
+        S.userQ.shift();
+        if (req.bind) { log('no bind reply; continuing anyway'); banner('bannerInfo', 'The FD-200 did not answer the pairing request. If nothing updates, put it in binding mode and reconnect.'); }
+        if (req.cmd === CMD.TASK) banner('bannerErr', 'The FD-200 did not confirm the command. Check the device!');
+      }
+    }
+    if (!ok && !S.userQ.includes(req)) { if (++S.fails >= 8) { banner('bannerErr', 'The FD-200 stopped answering. Reconnect.'); S.link.close(); return; } }
+    if (ok) S.fails = 0;
+    await sleep(150);
+  }
+}
+
+function send(req) {
+  return new Promise(async resolve => {
+    const bytes = P.tx(req.cmd, req.payload);
+    const want = respFor(req.cmd);
+    const timer = setTimeout(() => { if (S.pending && S.pending.want === want) { S.pending = null; log(`timeout cmd ${req.cmd.toString(16)}`); resolve(false); } }, 1000);
+    S.pending = { want, done: () => { clearTimeout(timer); resolve(true); } };
+    try { log(`tx ${P.hex(bytes)}`); await S.link.write(bytes, req.bind); }
+    catch (e) { clearTimeout(timer); S.pending = null; log('write failed: ' + e.message); resolve(false); }
+  });
+}
+
+function onFrame(d) {
+  const m = decode(d);
+  if (S.pending && S.pending.want === d[0]) { const p = S.pending; S.pending = null; p.done(); }
+  switch (m.t) {
+    case 'bind':
+      S.bound = m.ok;
+      if (!m.ok) banner('bannerErr', `Pairing refused (code ${m.code}). Put the FD-200 in Bluetooth binding mode, then reconnect. Note: pairing this page may un-pair the ISD GO app.`);
+      else log('bind ok');
+      break;
+    case 'hw': $('hwinfo').textContent = `Model ${m.model} · firmware ${m.fw} · hardware ${m.hw}`; break;
+    case 'elec': S.elec = m; render(); break;
+    case 'temp': S.temp = m.c; render(); break;
+    case 'work': S.work = m; render(); break;
+    case 'task':
+      if (!m.ok) banner('bannerErr', `The FD-200 rejected the settings (error ${m.code}).`);
+      break;
+  }
+}
+
+/* ===================== UI ===================== */
+const fmtE = mwh => mwh == null ? '--' : (mwh >= 1000 ? (mwh / 1000).toFixed(2) + ' Wh' : mwh + ' mWh');
+const fmtT = ms => { const s = Math.max(0, Math.floor(ms / 1000)); return [s / 3600, (s % 3600) / 60, s % 60].map(x => String(Math.floor(x)).padStart(2, '0')).join(':'); };
+const stateOf = w => !w ? 'standby' : (w.state >= 1 && w.state <= 4 ? 'run' : (w.state === 5 || w.state === 6 ? 'done' : 'standby'));
+
+function render() {
+  const w = S.work, e = S.elec;
+  const st = stateOf(w);
+  const err = w && w.err ? ERRORS.filter((_, i) => w.err & (1 << i)) : [];
+  const amps = e && st !== 'standby' ? Math.max(0, e.ma) / 1000 : 0;
+  const pack = e ? e.mv / 1000 : null;
+  const cells = w && w.cells ? w.cells : null;
+  const watts = pack != null ? pack * amps : 0;
+
+  $('vA').textContent = amps.toFixed(1);
+  $('vPack').textContent = pack != null ? pack.toFixed(2) : '--';
+  $('vCell').textContent = pack != null && cells ? (pack / cells).toFixed(3) : '--';
+  $('vS').textContent = cells ? cells + 'S' : '--';
+  $('vW').textContent = Math.round(watts);
+  const pct = w ? w.pct : 0;
+  $('vPct').textContent = pct + '%';
+  $('ringArc').setAttribute('stroke-dashoffset', 402 - 402 * pct / 100);
+  if (w) {
+    $('vTime').textContent = fmtT(w.ms); $('vE').textContent = fmtE(w.mwh);
+    $('vTgt').textContent = w.tgt > 10 ? (w.tgt / 1000).toFixed(2) + ' V' : '--';
+    $('vSet').textContent = w.setma ? (w.setma / 1000).toFixed(1) + ' A' : '--';
+    $('vCnt').textContent = w.count;
+  }
+  if (S.temp != null) { $('vT').textContent = S.temp + ' °C'; $('vT').style.color = S.temp >= 70 ? 'var(--bad)' : S.temp >= 55 ? 'var(--warn)' : ''; }
+
+  const stEl = $('state');
+  stEl.className = 'state ' + (err.length ? 'err' : st === 'run' ? 'run' : st === 'done' ? 'done' : '');
+  stEl.textContent = err.length ? 'Error' : st === 'run' ? 'Discharging' : st === 'done' ? 'Done ✓' : 'Standby';
+  if (err.length) banner('bannerErr', '⚠ ' + err.join(', ') + '. Tap STOP to clear.'); else if ($('bannerErr').dataset.src === 'dev') hideBanner('bannerErr');
+  if (err.length) $('bannerErr').dataset.src = 'dev';
+
+  const fab = $('fab');
+  fab.classList.toggle('hidden', !S.connected || !w);
+  if (st === 'standby' && !err.length) { fab.className = 'fab primary'; fab.textContent = 'Start discharge'; }
+  else { fab.className = 'fab danger'; fab.textContent = st === 'done' && !err.length ? 'Finish (reset)' : 'STOP'; }
+
+  const now = Date.now();
+  if (pack != null && now - S.lastSample > 1000) {
+    S.lastSample = now;
+    S.hist.push({ t: now, cell: cells ? pack / cells : null, w: watts, a: amps, pack, temp: S.temp, state: st, mwh: w ? w.mwh : null });
+    if (S.hist.length > 7200) S.hist.shift();
+    drawChart();
+  }
+}
+
+function drawChart() {
+  const c = $('chart'), r = devicePixelRatio || 1, W = c.clientWidth, H = c.clientHeight;
+  c.width = W * r; c.height = H * r; const g = c.getContext('2d'); g.scale(r, r);
+  g.clearRect(0, 0, W, H);
+  const h = S.hist; if (h.length < 2) return;
+  const cells = h.map(p => p.cell).filter(v => v != null);
+  const vmin = Math.min(3.2, ...cells), vmax = Math.max(4.25, ...cells);
+  const wmax = Math.max(10, ...h.map(p => p.w)) * 1.1;
+  g.strokeStyle = '#243040'; g.lineWidth = 1; g.font = '10px system-ui'; g.fillStyle = '#8b98a8';
+  for (let i = 0; i <= 4; i++) { const y = 8 + (H - 20) * i / 4; g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke();
+    g.fillText((vmax - (vmax - vmin) * i / 4).toFixed(2) + 'V', 2, y - 2); }
+  const x = i => (W - 4) * i / (h.length - 1) + 2;
+  const line = (sel, col, lo, hi) => { g.strokeStyle = col; g.lineWidth = 2; g.beginPath(); let m = false;
+    h.forEach((p, i) => { const v = sel(p); if (v == null) return; const y = 8 + (H - 20) * (1 - (v - lo) / (hi - lo)); m ? g.lineTo(x(i), y) : g.moveTo(x(i), y); m = true; }); g.stroke(); };
+  line(p => p.w, '#4aa8ff', 0, wmax);
+  line(p => p.cell, '#3fd0a4', vmin, vmax);
+  g.fillStyle = '#4aa8ff'; g.textAlign = 'right'; g.fillText(Math.round(wmax) + 'W', W - 2, 16);
+}
+
+/* ----- start sheet ----- */
+const sel = { s: 2, v: 3.80, ma: 1000 };
+function openSheet() {
+  const w = S.work;
+  if (w && w.cells >= 2 && w.cells <= 8) sel.s = w.cells;
+  buildChips();
+  $('sheet').classList.remove('hidden'); updSum();
+}
+function buildChips() {
+  $('chipS').innerHTML = ''; for (let s = 2; s <= 8; s++) { const b = document.createElement('button'); b.textContent = s + 'S'; b.className = s === sel.s ? 'sel' : ''; b.onclick = () => { sel.s = s; buildChips(); updSum(); }; $('chipS').appendChild(b); }
+  $('chipA').innerHTML = ''; for (const ma of CURRENTS) { const b = document.createElement('button'); b.textContent = (ma / 1000).toFixed(ma % 1000 ? 1 : 0) + 'A'; b.className = ma === sel.ma ? 'sel' : ''; b.onclick = () => { sel.ma = ma; buildChips(); updSum(); }; $('chipA').appendChild(b); }
+}
+function updSum() {
+  $('rngV').value = sel.v; $('lS').textContent = sel.s + 'S'; $('lV').textContent = sel.v.toFixed(2) + ' V'; $('lA').textContent = (sel.ma / 1000).toFixed(1) + ' A';
+  const pack = S.elec ? S.elec.mv / 1000 : null, w = (pack || sel.s * 4.2) * sel.ma / 1000;
+  let msg = `Discharge a ${sel.s}S pack down to ${(sel.v * sel.s).toFixed(2)} V (${sel.v.toFixed(2)} V/cell) at ${(sel.ma / 1000).toFixed(1)} A, about ${Math.round(w)} W at the start.`;
+  let bad = false;
+  if (pack && Math.abs(pack / sel.s - 3.8) > 0.6) { msg += ` ⚠ The pack reads ${pack.toFixed(2)} V, which doesn't look like ${sel.s}S. Check the cell count!`; bad = true; }
+  if (pack && pack / sel.s <= sel.v) msg += ' The pack is already at or below that voltage, so it will finish right away.';
+  if (sel.s * sel.v < 7.0) { msg += ` ⚠ ${(sel.s * sel.v).toFixed(2)} V is below the FD-200's 7 V minimum input. It runs on the battery's own power, so it may shut off before it finishes. On 2S, use 3.50 V/cell or higher.`; bad = true; }
+  if (sel.ma < 5000) msg += ' (The device buttons start at 5 A; if the FD-200 rejects this current, try 5 A.)';
+  if (w > 200) msg += ' The FD-200 is rated 200 W and will limit or refuse this.';
+  $('sumLine').textContent = msg; $('sumLine').className = 'banner ' + (bad ? 'warn' : 'info');
+}
+$('rngV').oninput = e => { sel.v = Math.round(parseFloat(e.target.value) * 20) / 20; updSum(); };
+document.querySelectorAll('.presets button').forEach(b => b.onclick = () => { sel.v = parseFloat(b.dataset.v); updSum(); });
+$('btnCancel').onclick = () => $('sheet').classList.add('hidden');
+$('sheet').onclick = e => { if (e.target.id === 'sheet') $('sheet').classList.add('hidden'); };
+$('btnGo').onclick = () => {
+  if (stateOf(S.work) !== 'standby') return;
+  const mv = Math.round(sel.v * 1000);
+  if (!(sel.s >= 2 && sel.s <= 8 && mv >= 3300 && mv <= 3800 && CURRENTS.includes(sel.ma))) return;
+  // channel 0, task 2 (discharge), chemistry 1 (LiPo), 1, current u32, cells u8, target mV/cell u16
+  queueCmd([0, 2, 1, 1, ...P.le32(sel.ma), sel.s, mv & 255, mv >> 8]);
+  $('sheet').classList.add('hidden');
+  S.hist = [];
+};
+function sendStop() { queueCmd([0, 3, 0, 1, 0, 0, 0, 0, 0, 0, 0]); }
+function queueCmd(payload) {
+  S.userQ = S.userQ.filter(q => q.cmd !== CMD.TASK);
+  S.userQ.unshift({ cmd: CMD.TASK, payload, tries: 0 });
+}
+
+$('fab').onclick = () => { if (stateOf(S.work) === 'standby' && !(S.work && S.work.err)) openSheet(); else sendStop(); };
+$('btnStopAny').onclick = sendStop;
+$('btnConnect').onclick = () => connect(false);
+$('btnDemo').onclick = () => connect(true);
+$('lnkDemo2').onclick = e => { e.preventDefault(); connect(true); };
+$('btnDisconnect').onclick = () => S.link && S.link.close();
+$('btnForget').onclick = () => { if (S.devId && confirm('Forget this page\'s pairing token? You will need to put the FD-200 in binding mode again.')) { localStorage.removeItem('fd200.token.' + S.devId); S.link && S.link.close(); } };
+$('btnMenu').onclick = () => $('menuCard').scrollIntoView({ behavior: 'smooth' });
+$('btnDebug').onclick = () => { $('debugWrap').classList.toggle('hidden'); $('log').textContent = logLines.join('\n'); };
+$('btnCopyLog').onclick = () => navigator.clipboard.writeText(logLines.join('\n'));
+$('btnCsv').onclick = () => {
+  const rows = [['time', 'state', 'pack_V', 'cell_V', 'amps', 'watts', 'energy_mWh', 'temp_C']].concat(
+    S.hist.map(p => [new Date(p.t).toISOString(), p.state, p.pack?.toFixed(3), p.cell?.toFixed(3), p.a.toFixed(2), p.w.toFixed(1), p.mwh, p.temp]));
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([rows.map(r => r.join(',')).join('\n')], { type: 'text/csv' }));
+  a.download = `fd200-${new Date().toISOString().slice(0, 16).replace(/:/g, '')}.csv`; a.click();
+};
+
+function show(ids, on) { ids.forEach(i => $(i).classList.toggle('hidden', !on)); }
+function setDot(c) { $('dot').className = 'dot ' + c; }
+function banner(id, msg) { $(id).textContent = msg; $(id).classList.remove('hidden'); $(id).dataset.src = ''; }
+function hideBanner(id) { $(id).classList.add('hidden'); }
+function clearBanners() { ['bannerErr', 'bannerInfo'].forEach(hideBanner); }
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+addEventListener('resize', drawChart);
+
+async function browserAdvice() {
+  const ua = navigator.userAgent;
+  const iOS = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+  let brave = false; try { brave = !!(navigator.brave && await navigator.brave.isBrave()); } catch {}
+  if (iOS) return "<b>iPhone/iPad can't use Bluetooth from websites.</b> Apple blocks Web Bluetooth in every iOS browser (Chrome for iOS too). Use an Android phone or a Windows/Mac computer with Chrome or Edge.";
+  if (brave) return "<b>Brave has Web Bluetooth turned off by default.</b> Turn it on at <code>brave://flags</code> → search \"Web Bluetooth\" → enable <b>Web Bluetooth API</b> → Relaunch. (Brave disables it for privacy; the risk is small because a site can only connect to a device you pick yourself.) Or just use Chrome or Edge for this app.";
+  if (/Firefox\//.test(ua)) return "<b>Firefox doesn't support Web Bluetooth.</b> Use Chrome or Edge for this app (on Android: Chrome).";
+  if (/SamsungBrowser/.test(ua)) return "<b>Bluetooth isn't available in this browser.</b> Samsung Internet's support varies by version; open this page in Chrome instead.";
+  if (!window.isSecureContext) return "<b>Bluetooth needs a secure (https) page.</b> Open the app from its https:// address, not a saved file.";
+  return "<b>This browser doesn't support Web Bluetooth.</b> Use Chrome on Android, or Chrome/Edge on a computer with Bluetooth.";
+}
+if (!navigator.bluetooth) {
+  browserAdvice().then(h => { $('noBtText').innerHTML = h; $('bannerNoBt').classList.remove('hidden'); });
+  $('btnConnect').disabled = true;
+} else if (navigator.bluetooth.getAvailability) {
+  navigator.bluetooth.getAvailability().then(ok => { if (!ok) banner('bannerInfo', 'Bluetooth looks turned off or missing on this device. Turn it on, then tap Connect.'); }).catch(() => {});
+}
+$('lnkHelp').onclick = e => { e.preventDefault(); $('help').scrollIntoView({ behavior: 'smooth' }); $('help').querySelector('details').open = true; };
+if (location.hash === '#demo') connect(true);
+// Install + offline support (only works when served over https or localhost)
+if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(e => log('sw: ' + e.message));
+let installEvt = null;
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; $('btnInstall').classList.remove('hidden'); });
+$('btnInstall').onclick = async () => { if (!installEvt) return; installEvt.prompt(); await installEvt.userChoice; installEvt = null; $('btnInstall').classList.add('hidden'); };
+addEventListener('appinstalled', () => $('btnInstall').classList.add('hidden'));
+// expose for tests
+window.FD = { P, RxParser, decode };
+</script>
+</body>
+</html>
