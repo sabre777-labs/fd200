@@ -75,6 +75,10 @@
   .chips button.sel{background:var(--accent);color:#04110c;font-weight:700}
   input[type=range]{width:100%;accent-color:var(--accent)}
   .presets{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
+  .stat.tap{cursor:pointer}
+  .setrow{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line)}
+  button.link{background:none;border:0;padding:2px 4px;color:var(--accent2);font-size:13px;cursor:pointer}
+  .chips button.del{border:1px dashed var(--bad);color:var(--bad)}
   footer{max-width:720px;margin:6px auto 0;padding:0 16px;font-size:12px;color:var(--dim)}
   #help{margin-left:14px!important;margin-right:14px!important}
   @media(min-width:748px){#help{margin-left:auto!important;margin-right:auto!important}}
@@ -137,20 +141,22 @@
   </section>
 
   <section class="card hidden" id="statsCard">
+    <div id="lastRun" class="muted hidden" style="font-size:13px;margin:0 0 10px"></div>
     <div class="grid3">
       <div class="stat"><b id="vTime">00:00:00</b><span>elapsed</span></div>
       <div class="stat"><b id="vE">--</b><span>this run</span></div>
       <div class="stat"><b id="vT">--</b><span>temp</span></div>
-      <div class="stat"><b id="vTgt">--</b><span>target V/cell</span></div>
-      <div class="stat"><b id="vSet">--</b><span>set current</span></div>
+      <div class="stat tap" id="tTgt"><b id="vTgt">--</b><span>target V/cell</span></div>
+      <div class="stat tap" id="tSet"><b id="vSet">--</b><span>set current</span></div>
       <div class="stat"><b id="vCnt">--</b><span>runs (lifetime)</span></div>
     </div>
+    <button class="ghost hidden" id="btnModify" style="width:100%;margin-top:10px">Change current / cut-off</button>
   </section>
 
   <section class="card hidden" id="chartCard">
     <h2>Live graph</h2>
     <canvas id="chart"></canvas>
-    <div class="legend"><span><i style="background:#3fd0a4"></i>V / cell</span><span><i style="background:#4aa8ff"></i>Watts</span><span class="spacer"></span><button class="ghost" id="btnCsv" style="padding:6px 10px;font-size:12px">Export CSV</button></div>
+    <div class="legend"><span><i style="background:#3fd0a4"></i>V / cell (left)</span><span><i style="background:#4aa8ff"></i>Watts (right)</span><span class="spacer"></span><button class="ghost" id="btnCsv" style="padding:6px 10px;font-size:12px">Export CSV</button></div>
   </section>
 
   <section class="card hidden" id="menuCard">
@@ -162,6 +168,13 @@
       <button class="ghost" id="btnDebug">Debug log</button>
     </div>
     <p class="muted" id="hwinfo"></p>
+    <p class="muted hidden" id="fwNote"></p>
+    <h2 style="margin-top:16px">FD-200 settings</h2>
+    <div class="setrow"><div><b>Automatic discharge</b><div class="muted" id="autoState">Status unknown</div></div>
+      <div class="row"><button class="ghost" id="btnAutoOn">On</button><button class="ghost" id="btnAutoOff">Off</button></div></div>
+    <p class="muted" style="margin-top:4px">When on, the FD-200 starts discharging <b>by itself</b> when a battery is plugged in, using the settings stored on the device. Leave it off unless you want that.</p>
+    <div class="setrow"><div><b>Name</b><div class="muted" id="nameState">Default</div></div>
+      <button class="ghost" id="btnRename">Rename</button></div>
     <div id="debugWrap" class="hidden">
       <div class="row" style="margin-top:8px"><button class="ghost" id="btnCopyLog" style="padding:6px 10px;font-size:12px">Copy log</button><span class="muted">Paste this when something looks wrong.</span></div>
       <pre id="log"></pre>
@@ -204,6 +217,14 @@
       <li><b>FD-200 shuts off mid-run on 2S:</b> the pack dropped under about 7 V. Use a cutoff of 3.50 V/cell or higher on 2S.</li>
     </ul>
   </details>
+  <details><summary><b>Presets, changing a run, settings</b></summary>
+    <ul class="muted">
+      <li><b>Presets:</b> in the Start sheet, pick cells, cut-off and current, then <b>+ Save current</b>. Tapping a preset fills in the sheet; you still press Start, so the safety checks always run. Presets are saved in this browser only (not on the FD-200), so your phone and PC each have their own.</li>
+      <li><b>Change while running:</b> tap <b>Change current / cut-off</b> (or the target / set-current tiles) during a discharge. The cell count can't change mid-run.</li>
+      <li><b>Automatic discharge</b> and <b>Rename</b> are under <b>More → FD-200 settings</b>. After renaming, your phone may show the old name in the Bluetooth picker for a while.</li>
+      <li><b>Firmware:</b> this app can't update firmware, on purpose: a failed update can break the device. If it says an update is available, use the official ISD GO app with the FD-200 in Standby and a charged battery. To check, the app downloads ISDT's public firmware list (at most once a day); if that fails, it uses a list built into the app.</li>
+    </ul>
+  </details>
   <details><summary><b>Offline and installing</b></summary>
     <p class="muted">After the first visit the app works with no internet; Bluetooth never needs it. Install it from the <b>Install app</b> button or the browser menu for a home-screen icon. Updates download automatically the next time you open it online.</p>
   </details>
@@ -213,15 +234,17 @@
 </section>
 
 <footer>
-  Unofficial, community-made. Not affiliated with ISDT. Stay with the discharger and the battery while it runs, and work on a non-flammable surface. Use at your own risk.
+  <b id="appVer"></b> · Unofficial, community-made. Not affiliated with ISDT. Stay with the discharger and the battery while it runs, and work on a non-flammable surface. Use at your own risk.
 </footer>
 
 <button id="fab" class="fab primary hidden">Start discharge</button>
 
 <div id="sheet" class="scrim hidden">
   <div class="sheet">
-    <h3>Start discharge</h3>
-    <div class="field"><label>Cells (S) <b id="lS">2S</b></label><div class="chips" id="chipS"></div></div>
+    <h3 id="sheetTitle">Start discharge</h3>
+    <div class="field" id="presetField"><label>Presets <span><button class="link" id="btnSavePreset">+ Save current</button> <button class="link" id="btnEditPresets">Edit</button></span></label>
+      <div class="chips" id="chipP"></div><div class="muted" id="noPresets">No presets yet. Pick settings below, then "Save current".</div></div>
+    <div class="field" id="cellField"><label>Cells (S) <b id="lS">2S</b></label><div class="chips" id="chipS"></div></div>
     <div class="field"><label>Stop at (V / cell) <b id="lV">3.80 V</b></label>
       <input type="range" id="rngV" min="3.30" max="3.80" step="0.05" value="3.80">
       <div class="presets"><button class="ghost" data-v="3.80">Storage 3.80</button><button class="ghost" data-v="3.70">3.70</button><button class="ghost" data-v="3.50">3.50</button><button class="ghost" data-v="3.30">Min 3.30</button></div>
@@ -231,6 +254,7 @@
     <div class="row" style="margin-top:16px">
       <button class="ghost" id="btnCancel" style="flex:1">Cancel</button>
       <button class="primary" id="btnGo" style="flex:2">Start</button>
+      <button class="primary hidden" id="btnApply" style="flex:2">Apply</button>
     </div>
   </div>
 </div>
@@ -280,7 +304,7 @@ class RxParser {
   }
 }
 
-const CMD = { TEST: 0x00, HW: 0xE0, ELEC: 0xE4, WORK: 0xE6, TEMP: 0xE8, TASK: 0xEA, BIND: 0x18 };
+const CMD = { TEST: 0x00, HW: 0xE0, ELEC: 0xE4, WORK: 0xE6, TEMP: 0xE8, TASK: 0xEA, BIND: 0x18, AUTO_SET: 0xD2, AUTO_Q: 0xD4, NAME: 0xC0 };
 const ERRORS = ['Output overcurrent','Output overvoltage','Output undervoltage','Input overvoltage','Input undervoltage',
   'Input unstable voltage','Core overvoltage','Core undervoltage','Linking state destroyed','Excessive temperature',
   'Low temperature','Discharge timeout','Linking state destroyed','Battery node linking error','Battery node connection error','Unknown error'];
@@ -307,6 +331,9 @@ function decode(d) {
     }
     case 0xE9: return { t: 'temp', c: (d[2] << 24) >> 24 };
     case 0xEB: return { t: 'task', ok: d[2] === 0, code: d[2] };
+    case 0xD3: return { t: 'autoset', ok: d[1] === 0, code: d[1] };
+    case 0xD5: return { t: 'auto', on: d[1] !== 0 };
+    case 0xC1: return { t: 'name', ok: d[1] === 0, code: d[1] };
     default: return { t: 'other', cmd: d[0] };
   }
 }
@@ -381,9 +408,12 @@ class DemoLink {
       }
       case 0xEA: {
         if (d[2] === 3) { s.state = 0; s.err = 0; s.ma = 0; s.ms = 0; s.mwh = 0; }
-        else if (d[2] === 2) { s.state = 1; s.setma = P.i32(d, 5); s.cells = d[9]; s.tgt = P.u16(d, 10); s.ms = 0; s.mwh = 0; }
+        else if (d[2] === 2) { const run = s.state === 1; s.state = 1; s.setma = P.i32(d, 5); s.cells = d[9]; s.tgt = P.u16(d, 10); if (!run) { s.ms = 0; s.mwh = 0; } }
         return this.reply(0xEB, [0, 0]);
       }
+      case 0xD2: s.auto = d[1]; return this.reply(0xD3, [0]);
+      case 0xD4: return this.reply(0xD5, [s.auto || 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+      case 0xC0: return this.reply(0xC1, [0]);
     }
   }
   close() { clearInterval(this.timer); setTimeout(() => this.onClose(), 0); }
@@ -410,7 +440,8 @@ function log(s) {
   if (!$('debugWrap').classList.contains('hidden')) { $('log').textContent = logLines.join('\n'); $('log').scrollTop = 1e9; }
 }
 
-const S = { link: null, connected: false, pending: null, userQ: [], rr: 0, fails: 0, work: null, elec: null, temp: null,
+const APP_VERSION = '1.3.0';
+const S = { lastRun: null, runPeak: null, link: null, connected: false, pending: null, userQ: [], rr: 0, fails: 0, work: null, elec: null, temp: null,
   hist: [], lastSample: 0, bound: false, devId: null, stopping: false };
 
 function tokenFor(id) {
@@ -429,13 +460,15 @@ async function connect(demo) {
   try {
     const info = await S.link.open((v, ch) => { log(`rx ${ch}: ${P.hex(v)}`); parser.notify(v); }, onDisconnected);
     S.devId = info.id; S.connected = true; S.bound = false; S.fails = 0; S.userQ = []; S.pending = null; S.hist = [];
-    $('devname').textContent = info.name + ' · connected';
+    S.advName = info.name; S.model = null;
     setDot('on');
     show(['liveCard', 'statsCard', 'chartCard', 'menuCard'], true); show(['connectCard'], false);
     // bind first, then once-queries, then polling
     S.userQ.push({ cmd: CMD.BIND, payload: tokenFor(info.id), bind: true, tries: 0 });
     S.userQ.push({ cmd: CMD.TEST, payload: [], once: true, tries: 0 });
     S.userQ.push({ cmd: CMD.HW, payload: [], once: true, tries: 0 });
+    S.userQ.push({ cmd: CMD.AUTO_Q, payload: [], optional: true, tries: 0 });
+    showName(info.name);
     loop();
   } catch (e) {
     setDot(''); log('connect failed: ' + e.message);
@@ -456,10 +489,12 @@ async function loop() {
     const ok = await send(req);
     if (S.userQ[0] === req) {
       if (ok) S.userQ.shift();
-      else if (++req.tries >= (req.bind ? 3 : 5)) {
+      else if (++req.tries >= (req.optional ? 1 : req.bind ? 3 : 5)) {
         S.userQ.shift();
         if (req.bind) { log('no bind reply; continuing anyway'); banner('bannerInfo', 'The FD-200 did not answer the pairing request. If nothing updates, put it in binding mode and reconnect.'); }
         if (req.cmd === CMD.TASK) banner('bannerErr', 'The FD-200 did not confirm the command. Check the device!');
+        if (req.cmd === CMD.AUTO_SET || req.cmd === CMD.NAME) banner('bannerErr', 'The FD-200 did not confirm the setting.');
+        if (req.optional) { S.fails = 0; await sleep(150); continue; }
       }
     }
     if (!ok && !S.userQ.includes(req)) { if (++S.fails >= 8) { banner('bannerErr', 'The FD-200 stopped answering. Reconnect.'); S.link.close(); return; } }
@@ -488,10 +523,20 @@ function onFrame(d) {
       if (!m.ok) banner('bannerErr', `Pairing refused (code ${m.code}). Put the FD-200 in Bluetooth binding mode, then reconnect. Note: pairing this page may un-pair the ISD GO app.`);
       else log('bind ok');
       break;
-    case 'hw': $('hwinfo').textContent = `Model ${m.model} · firmware ${m.fw} · hardware ${m.hw}`; break;
+    case 'hw': if (m.model && /^[\x20-\x7e]+$/.test(m.model)) { S.model = m.model; showName(); } S.fw = m.fw; checkFirmware(m.fw); $('hwinfo').textContent = `Model ${m.model} · firmware ${m.fw} · hardware ${m.hw}`; break;
     case 'elec': S.elec = m; render(); break;
     case 'temp': S.temp = m.c; render(); break;
     case 'work': S.work = m; render(); break;
+    case 'auto': S.auto = m.on; $('autoState').textContent = m.on ? 'On: starts by itself when a battery is plugged in' : 'Off'; break;
+    case 'autoset':
+      if (!m.ok) banner('bannerErr', `The FD-200 refused the automatic-discharge setting (code ${m.code}).`);
+      else S.userQ.push({ cmd: CMD.AUTO_Q, payload: [], optional: true, tries: 0 });
+      break;
+    case 'name':
+      if (!m.ok) banner('bannerErr', `The FD-200 refused the new name (code ${m.code}).`);
+      else if (S.pendingName != null) { localStorage.setItem('fd200.name.' + S.devId, S.pendingName); S.pendingName = null; showName();
+        banner('bannerInfo', 'Renamed. Your phone may keep showing the old name in the Bluetooth picker until it rescans.'); }
+      break;
     case 'task':
       if (!m.ok) banner('bannerErr', `The FD-200 rejected the settings (error ${m.code}).`);
       break;
@@ -518,7 +563,7 @@ function render() {
   $('vS').textContent = cells ? cells + 'S' : '--';
   $('vW').textContent = Math.round(watts);
   const pct = w ? w.pct : 0;
-  $('vPct').textContent = pct + '%';
+  $('vPct').textContent = pct + '% battery';
   $('ringArc').setAttribute('stroke-dashoffset', 402 - 402 * pct / 100);
   if (w) {
     $('vTime').textContent = fmtT(w.ms); $('vE').textContent = fmtE(w.mwh);
@@ -534,10 +579,24 @@ function render() {
   if (err.length) banner('bannerErr', '⚠ ' + err.join(', ') + '. Tap STOP to clear.'); else if ($('bannerErr').dataset.src === 'dev') hideBanner('bannerErr');
   if (err.length) $('bannerErr').dataset.src = 'dev';
 
+  $('btnModify').classList.toggle('hidden', !(st === 'run' && !err.length));
   const fab = $('fab');
   fab.classList.toggle('hidden', !S.connected || !w);
   if (st === 'standby' && !err.length) { fab.className = 'fab primary'; fab.textContent = 'Start discharge'; }
   else { fab.className = 'fab danger'; fab.textContent = st === 'done' && !err.length ? 'Finish (reset)' : 'STOP'; }
+
+  // keep the totals of the run that just ended (the FD-200 zeroes them on STOP)
+  if (w && (st === 'run' || st === 'done') && w.ms > 0) {
+    if (!S.runPeak) S.runPeak = { startV: pack, startT: Date.now() };
+    Object.assign(S.runPeak, { ms: w.ms, mwh: w.mwh, endV: pack, cells, done: st === 'done' });
+  } else if (S.runPeak && st === 'standby') {
+    S.lastRun = S.runPeak; S.runPeak = null;
+  }
+  const lr = S.lastRun;
+  $('lastRun').classList.toggle('hidden', !lr || st !== 'standby');
+  if (lr) $('lastRun').textContent = `Last run: ${fmtE(lr.mwh)} in ${fmtT(lr.ms)}` +
+    (lr.startV != null && lr.endV != null ? ` · ${lr.startV.toFixed(2)} → ${lr.endV.toFixed(2)} V` + (lr.cells ? ` (${(lr.endV / lr.cells).toFixed(3)} V/cell)` : '') : '') +
+    (lr.done ? ' · finished' : ' · stopped early');
 
   const now = Date.now();
   if (pack != null && now - S.lastSample > 1000) {
@@ -553,28 +612,155 @@ function drawChart() {
   c.width = W * r; c.height = H * r; const g = c.getContext('2d'); g.scale(r, r);
   g.clearRect(0, 0, W, H);
   const h = S.hist; if (h.length < 2) return;
+  // own scale per line: volts on the left (green), watts on the right (blue)
+  const L = 40, R = 34, T = 8, B = 18, pw = W - L - R, ph = H - T - B;
   const cells = h.map(p => p.cell).filter(v => v != null);
-  const vmin = Math.min(3.2, ...cells), vmax = Math.max(4.25, ...cells);
-  const wmax = Math.max(10, ...h.map(p => p.w)) * 1.1;
-  g.strokeStyle = '#243040'; g.lineWidth = 1; g.font = '10px system-ui'; g.fillStyle = '#8b98a8';
-  for (let i = 0; i <= 4; i++) { const y = 8 + (H - 20) * i / 4; g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke();
-    g.fillText((vmax - (vmax - vmin) * i / 4).toFixed(2) + 'V', 2, y - 2); }
-  const x = i => (W - 4) * i / (h.length - 1) + 2;
+  const tgt = S.work && S.work.tgt > 10 ? S.work.tgt / 1000 : null;
+  let vlo = Math.min(...cells, tgt ?? Infinity) - 0.05, vhi = Math.max(...cells) + 0.05;
+  if (vhi - vlo < 0.3) { const m = (vhi + vlo) / 2; vlo = m - 0.15; vhi = m + 0.15; }
+  const wmax = Math.max(10, ...h.map(p => p.w));
+  const wstep = [5, 10, 20, 25, 50, 100].find(s => s * 4 >= wmax * 1.05) || 100, whi = wstep * 4;
+  const y = (v, lo, hi) => T + ph * (1 - (v - lo) / (hi - lo));
+  g.lineWidth = 1; g.font = '10px system-ui'; g.textBaseline = 'middle';
+  for (let i = 0; i <= 4; i++) {
+    const yy = T + ph * i / 4;
+    g.strokeStyle = '#243040'; g.beginPath(); g.moveTo(L, yy); g.lineTo(L + pw, yy); g.stroke();
+    g.fillStyle = '#3fd0a4'; g.textAlign = 'right'; g.fillText((vhi - (vhi - vlo) * i / 4).toFixed(2), L - 4, yy);
+    g.fillStyle = '#4aa8ff'; g.textAlign = 'left'; g.fillText(Math.round(whi - wstep * i) + 'W', L + pw + 4, yy);
+  }
+  if (tgt != null && tgt > vlo && tgt < vhi) {   // target cut-off line
+    const yy = y(tgt, vlo, vhi); g.setLineDash([4, 4]); g.strokeStyle = '#3fd0a4'; g.globalAlpha = .5;
+    g.beginPath(); g.moveTo(L, yy); g.lineTo(L + pw, yy); g.stroke(); g.setLineDash([]); g.globalAlpha = 1;
+  }
+  const t0 = h[0].t, span = Math.max(1, h[h.length - 1].t - t0);
+  const x = p => L + pw * (p.t - t0) / span;
   const line = (sel, col, lo, hi) => { g.strokeStyle = col; g.lineWidth = 2; g.beginPath(); let m = false;
-    h.forEach((p, i) => { const v = sel(p); if (v == null) return; const y = 8 + (H - 20) * (1 - (v - lo) / (hi - lo)); m ? g.lineTo(x(i), y) : g.moveTo(x(i), y); m = true; }); g.stroke(); };
-  line(p => p.w, '#4aa8ff', 0, wmax);
-  line(p => p.cell, '#3fd0a4', vmin, vmax);
-  g.fillStyle = '#4aa8ff'; g.textAlign = 'right'; g.fillText(Math.round(wmax) + 'W', W - 2, 16);
+    for (const p of h) { const v = sel(p); if (v == null) { m = false; continue; } const yy = y(Math.min(hi, Math.max(lo, v)), lo, hi); m ? g.lineTo(x(p), yy) : g.moveTo(x(p), yy); m = true; } g.stroke(); };
+  line(p => p.w, '#4aa8ff', 0, whi);
+  line(p => p.cell, '#3fd0a4', vlo, vhi);
+  g.fillStyle = '#8b98a8'; g.textBaseline = 'alphabetic';
+  g.textAlign = 'left'; g.fillText('V/cell', 2, H - 4);
+  g.textAlign = 'right'; g.fillText(fmtT(span).replace(/^00:/, '') + ' shown', L + pw, H - 4);
 }
+
+/* ----- name ----- */
+function customName() { return S.devId ? localStorage.getItem('fd200.name.' + S.devId) : null; }
+function showName() {
+  // the FD-200 advertises a 13-character prefix ("ISDT BLE-Uart") followed by the user's name, if any
+  const adv = S.advName || '', demo = /demo/i.test(adv);
+  const suffix = !demo && adv.length > 13 && /^ISDT.?BLE-?Uart/i.test(adv) ? adv.slice(13).trim() : '';
+  const plain = /^ISDT.?BLE-?Uart/i.test(adv) || demo ? '' : adv;
+  const name = customName() || suffix || plain || (S.model ? 'ISDT ' + S.model.replace(/^ISDT\s*/i, '') : 'ISDT FD-200');
+  $('devname').textContent = name + ' · connected';
+  $('devname').title = 'Bluetooth name: ' + adv;
+  $('nameState').textContent = customName() || suffix || 'Default';
+}
+$('btnRename').onclick = () => {
+  if (!S.connected) return;
+  const n = prompt('New name for the FD-200 (up to 16 letters, numbers or symbols, English keyboard only):', customName() || '');
+  if (n == null) return;
+  const t = n.trim();
+  if (!t) return alert('Enter a name.');
+  if (!/^[\x20-\x7e]{1,16}$/.test(t)) return alert('Use at most 16 plain characters (A-Z, 0-9, spaces and basic symbols).');
+  const bytes = Array.from(t, c => c.charCodeAt(0)); while (bytes.length < 16) bytes.push(0);
+  S.pendingName = t;
+  S.userQ = S.userQ.filter(q => q.cmd !== CMD.NAME);
+  S.userQ.push({ cmd: CMD.NAME, payload: bytes, tries: 0 });
+};
+
+/* ----- automatic discharge ----- */
+function setAuto(on) {
+  if (!S.connected) return;
+  if (on && !confirm('Turn on automatic discharge?\n\nThe FD-200 will start discharging by itself whenever a battery is plugged in, using the settings stored on the device. Never leave it unattended.')) return;
+  $('autoState').textContent = 'Sending…';
+  S.userQ = S.userQ.filter(q => q.cmd !== CMD.AUTO_SET);
+  S.userQ.push({ cmd: CMD.AUTO_SET, payload: [on ? 1 : 0, 0, 0, 0, 0, 0, 0, 0, 0], tries: 0 });
+}
+$('btnAutoOn').onclick = () => setAuto(true);
+$('btnAutoOff').onclick = () => setAuto(false);
+
+/* ----- firmware check: tell, never flash ----- */
+const KNOWN_FW = { version: '1.0.0.8', asOf: 'December 2026' };   // fallback when ISDT's list can't be read
+const verCmp = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 4; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0); } return 0; };
+const isVer = v => typeof v === 'string' && /^\d{1,3}(\.\d{1,3}){3}$/.test(v);
+async function latestFirmware() {
+  try {
+    const c = JSON.parse(localStorage.getItem('fd200.fwcache') || 'null');
+    if (c && Date.now() - c.t < 864e5 && isVer(c.v)) return { version: c.v, live: true };
+  } catch (e) {}
+  try {
+    const ctl = new AbortController(); setTimeout(() => ctl.abort(), 5000);
+    const r = await fetch('https://www.isdt.co/down/firmwares/firmwareDownloadList.json', { signal: ctl.signal, cache: 'no-store' });
+    const j = await r.json();
+    const e = (j.downloadList || []).find(x => String(x.model).toUpperCase() === 'FD200');
+    if (e && isVer(e.versionNumber)) { localStorage.setItem('fd200.fwcache', JSON.stringify({ t: Date.now(), v: e.versionNumber })); return { version: e.versionNumber, live: true }; }
+  } catch (e) { log('firmware list not reachable (' + e.name + '); using built-in list'); }
+  return { version: KNOWN_FW.version, live: false };
+}
+async function checkFirmware(fw) {
+  $('fwNote').classList.add('hidden');
+  if (!isVer(fw) || fw === '0.0.0.0' || S.link instanceof DemoLink) return;
+  const latest = await latestFirmware();
+  if (verCmp(latest.version, fw) <= 0) return;
+  $('fwNote').innerHTML = `⬆ <b>Firmware ${latest.version} is available</b> (this FD-200 has ${fw}${latest.live ? '' : `; built-in list from ${KNOWN_FW.asOf}`}). This app doesn't install firmware. To update, use the official ISD GO app with the FD-200 in Standby, a charged battery plugged in, and the phone close by.`;
+  $('fwNote').classList.remove('hidden');
+}
+
+/* ----- presets (stored in this browser only) ----- */
+const loadPresets = () => { try { return JSON.parse(localStorage.getItem('fd200.presets') || '[]').filter(p => p.s >= 2 && p.s <= 8 && p.mv >= 3300 && p.mv <= 3800 && CURRENTS.includes(p.ma)); } catch (e) { return []; } };
+const savePresets = a => localStorage.setItem('fd200.presets', JSON.stringify(a));
+let editPresets = false;
+function buildPresets() {
+  const a = loadPresets(); $('chipP').innerHTML = '';
+  $('noPresets').classList.toggle('hidden', a.length > 0);
+  $('btnEditPresets').classList.toggle('hidden', !a.length);
+  $('btnEditPresets').textContent = editPresets ? 'Done' : 'Edit';
+  a.forEach((p, i) => {
+    const b = document.createElement('button');
+    b.textContent = (editPresets ? '✕ ' : '') + p.name;
+    b.className = editPresets ? 'del' : (p.s === sel.s && p.mv === Math.round(sel.v * 1000) && p.ma === sel.ma ? 'sel' : '');
+    b.onclick = () => {
+      if (editPresets) { if (confirm(`Delete preset "${p.name}"?`)) { a.splice(i, 1); savePresets(a); buildPresets(); } return; }
+      sel.s = p.s; sel.v = p.mv / 1000; sel.ma = p.ma; buildChips(); updSum();
+    };
+    $('chipP').appendChild(b);
+  });
+}
+$('btnSavePreset').onclick = () => {
+  const def = `${sel.s}S ${sel.v.toFixed(2)}V ${(sel.ma / 1000).toFixed(sel.ma % 1000 ? 1 : 0)}A`;
+  const n = prompt('Preset name:', def); if (n == null) return;
+  const a = loadPresets(); a.push({ name: (n.trim() || def).slice(0, 24), s: sel.s, mv: Math.round(sel.v * 1000), ma: sel.ma });
+  savePresets(a); editPresets = false; buildPresets();
+};
+$('btnEditPresets').onclick = () => { editPresets = !editPresets; buildPresets(); };
 
 /* ----- start sheet ----- */
 const sel = { s: 2, v: 3.80, ma: 1000 };
-function openSheet() {
-  const w = S.work;
+let sheetMode = 'start';
+function openSheet(mode = 'start') {
+  const w = S.work; sheetMode = mode;
   if (w && w.cells >= 2 && w.cells <= 8) sel.s = w.cells;
-  buildChips();
+  if (mode === 'modify') {
+    if (w.tgt >= 3300 && w.tgt <= 3800) sel.v = Math.round(w.tgt / 50) * 0.05;
+    if (CURRENTS.includes(w.setma)) sel.ma = w.setma;
+  }
+  const mod = mode === 'modify';
+  $('sheetTitle').textContent = mod ? `Change settings (${sel.s}S, running)` : 'Start discharge';
+  show(['presetField', 'cellField', 'btnGo'], !mod); show(['btnApply'], mod);
+  editPresets = false; buildPresets(); buildChips();
   $('sheet').classList.remove('hidden'); updSum();
 }
+function openModify() { if (S.connected && stateOf(S.work) === 'run' && !(S.work && S.work.err)) openSheet('modify'); }
+$('btnModify').onclick = openModify; $('tTgt').onclick = openModify; $('tSet').onclick = openModify;
+$('btnApply').onclick = () => {
+  const w = S.work;
+  if (stateOf(w) !== 'run') { $('sheet').classList.add('hidden'); return; }
+  const mv = Math.round(sel.v * 1000);
+  if (!(w.cells >= 2 && w.cells <= 8 && mv >= 3300 && mv <= 3800 && CURRENTS.includes(sel.ma))) return;
+  // same command as start (task 2) while running; keep chemistry and cell count from the device
+  queueCmd([0, 2, w.chem || 1, 1, ...P.le32(sel.ma), w.cells, mv & 255, mv >> 8]);
+  $('sheet').classList.add('hidden');
+};
 function buildChips() {
   $('chipS').innerHTML = ''; for (let s = 2; s <= 8; s++) { const b = document.createElement('button'); b.textContent = s + 'S'; b.className = s === sel.s ? 'sel' : ''; b.onclick = () => { sel.s = s; buildChips(); updSum(); }; $('chipS').appendChild(b); }
   $('chipA').innerHTML = ''; for (const ma of CURRENTS) { const b = document.createElement('button'); b.textContent = (ma / 1000).toFixed(ma % 1000 ? 1 : 0) + 'A'; b.className = ma === sel.ma ? 'sel' : ''; b.onclick = () => { sel.ma = ma; buildChips(); updSum(); }; $('chipA').appendChild(b); }
@@ -582,6 +768,13 @@ function buildChips() {
 function updSum() {
   $('rngV').value = sel.v; $('lS').textContent = sel.s + 'S'; $('lV').textContent = sel.v.toFixed(2) + ' V'; $('lA').textContent = (sel.ma / 1000).toFixed(1) + ' A';
   const pack = S.elec ? S.elec.mv / 1000 : null, w = (pack || sel.s * 4.2) * sel.ma / 1000;
+  if (sheetMode === 'modify') {
+    let m = `Change to: stop at ${(sel.v * sel.s).toFixed(2)} V (${sel.v.toFixed(2)} V/cell), ${(sel.ma / 1000).toFixed(1)} A, about ${Math.round(w)} W now. The run keeps going.`, b = false;
+    if (sel.s * sel.v < 7.0) { m += ` ⚠ Below the FD-200's 7 V minimum input; it may shut off before it finishes.`; b = true; }
+    if (pack && pack / sel.s <= sel.v) m += ' The pack is already at or below that voltage, so it will finish right away.';
+    if (w > 200) m += ' The FD-200 is rated 200 W and will limit or refuse this.';
+    $('sumLine').textContent = m; $('sumLine').className = 'banner ' + (b ? 'warn' : 'info'); return;
+  }
   let msg = `Discharge a ${sel.s}S pack down to ${(sel.v * sel.s).toFixed(2)} V (${sel.v.toFixed(2)} V/cell) at ${(sel.ma / 1000).toFixed(1)} A, about ${Math.round(w)} W at the start.`;
   let bad = false;
   if (pack && Math.abs(pack / sel.s - 3.8) > 0.6) { msg += ` ⚠ The pack reads ${pack.toFixed(2)} V, which doesn't look like ${sel.s}S. Check the cell count!`; bad = true; }
@@ -590,6 +783,7 @@ function updSum() {
   if (sel.ma < 5000) msg += ' (The device buttons start at 5 A; if the FD-200 rejects this current, try 5 A.)';
   if (w > 200) msg += ' The FD-200 is rated 200 W and will limit or refuse this.';
   $('sumLine').textContent = msg; $('sumLine').className = 'banner ' + (bad ? 'warn' : 'info');
+  if (!editPresets) buildPresets();
 }
 $('rngV').oninput = e => { sel.v = Math.round(parseFloat(e.target.value) * 20) / 20; updSum(); };
 document.querySelectorAll('.presets button').forEach(b => b.onclick = () => { sel.v = parseFloat(b.dataset.v); updSum(); });
@@ -662,6 +856,7 @@ $('btnInstall').onclick = async () => { if (!installEvt) return; installEvt.prom
 addEventListener('appinstalled', () => $('btnInstall').classList.add('hidden'));
 // expose for tests
 window.FD = { P, RxParser, decode };
+$('appVer').textContent = 'v' + APP_VERSION;
 </script>
 </body>
 </html>

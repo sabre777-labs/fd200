@@ -7,10 +7,13 @@ An unofficial, offline-capable web app for the **ISDT FD-200** 200 W smart disch
 > Not affiliated with or endorsed by ISDT. Community-made, use at your own risk.
 
 ## Features
-- Live watts, amps, pack and per-cell voltage, cell count, temperature, progress
-- Live graph (V/cell and watts) with CSV export
+- Live watts, amps, pack and per-cell voltage, cell count, temperature, battery %
+- Live graph (V/cell left, watts right) with CSV export, and a "last run" summary after STOP
 - Start a discharge (2–8S, 3.30–3.80 V/cell cutoff, 0.5–25 A) with sanity checks for cell count and the FD-200's 7 V minimum input
 - Big STOP button; device error codes shown in plain English
+- Saved presets, and change current / cut-off while running
+- FD-200 settings: automatic discharge on/off, rename
+- Tells you when newer FD-200 firmware exists (install it with the official app; this app never flashes firmware)
 - Installable (home-screen icon, full screen) and works **offline** after the first visit
 - Fits modern phones properly (no buttons hidden under the status/navigation bars)
 - Debug log you can copy when something looks wrong
@@ -40,7 +43,13 @@ Lithium batteries can catch fire. Never leave the discharger running unattended,
 The FD-200 speaks a small framed protocol over BLE (service `FFF0`). This app was written from scratch for interoperability, by studying how the official app communicates. It contains no ISDT code. Everything is in `index.html`; `sw.js` provides offline caching.
 
 ## Status
-Early version. Monitoring and start/stop are being verified against real hardware. Issues and logs (⋯ → Debug log → Copy log) welcome.
+**Current version: 1.3.0** (shown at the bottom of the app). Early version. Monitoring and start/stop are being verified against real hardware. Issues and logs (⋯ → Debug log → Copy log) welcome.
+
+## Changelog
+- **1.3.0**: saved presets (stored in your browser; tapping one fills in the Start sheet, you still press Start); change current / cut-off while a discharge is running; automatic-discharge on/off; rename the FD-200; a firmware notice when a newer version exists (points you to the official app; this app never installs firmware).
+- **1.2.0**: "Last run" summary that stays after STOP (energy, time, start → end voltage); version shown in the app footer.
+- **1.1.0**: graph with separate scales (V/cell left, watts right), dashed cut-off line, time span; ring shows "battery %"; device shown as "ISDT FD-200" instead of its Bluetooth name "ISDT BLE-Uart".
+- **1.0.0**: first release. Connect, live readings, start/stop, CSV export, demo mode, offline/installable, help.
 
 ## License
 MIT
