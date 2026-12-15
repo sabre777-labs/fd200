@@ -111,7 +111,7 @@
 
   <section class="card" id="connectCard">
     <h2>Connect</h2>
-    <p class="muted" style="margin-top:0">First time on this phone: plug a battery into the FD-200, then <b>hold the left and right buttons together</b> until the light <b>blinks blue</b> (binding mode). Tap Connect right away and pick the ISDT FD200. The light turns <b>white</b> once connected.</p>
+    <p class="muted" style="margin-top:0">First time on this phone: plug a battery into the FD-200, then <b>hold the left and right buttons together</b> until the light <b>blinks blue</b> (binding mode). Tap Connect right away and pick <b>ISDT BLE-Uart</b> (that's the FD-200's Bluetooth name). The light turns <b>white</b> once connected.</p>
     <div class="row">
       <button class="primary" id="btnConnect">Connect FD-200</button>
       <button class="ghost" id="btnDemo">Demo mode</button>
@@ -182,7 +182,7 @@
   </section>
 </main>
 
-<section class="card" id="help" style="max-width:720px;margin:14px auto 0">
+<section class="card" id="help" style="max-width:692px;margin:14px auto 0">
   <h2>Help</h2>
   <details><summary><b>Which browsers work?</b></summary>
     <p class="muted">This app talks to the FD-200 with <b>Web Bluetooth</b>, a browser feature that not every browser has.</p>
@@ -204,7 +204,7 @@
     <ol class="muted">
       <li>Plug a battery into the FD-200. It runs on the battery's power and needs at least 7 V.</li>
       <li>Hold the <b>left and right buttons together</b> until the light <b>blinks blue</b> (binding mode).</li>
-      <li>Tap <b>Connect FD-200</b> soon and pick the ISDT FD200. Binding mode times out.</li>
+      <li>Tap <b>Connect FD-200</b> soon and pick <b>ISDT BLE-Uart</b> (that's the FD-200's Bluetooth name). Binding mode times out.</li>
       <li>The light turns <b>white</b> when connected. Next time, just tap Connect; no binding mode needed.</li>
     </ol>
     <p class="muted">Don't pair the FD-200 in your phone's or PC's Bluetooth settings; the browser handles it. The FD-200 seems to remember one app at a time, so pairing this app may un-pair the ISD GO app (or another phone), and the other way around.</p>
@@ -402,7 +402,11 @@ class DemoLink {
       case 0xE4: { const mv = Math.round(s.mv); return this.reply(0xE5, [0, ...[0,0], ...P.le32(0), mv & 255, mv >> 8, ...P.le32(s.ma), ...new Array(16).fill(0)]); }
       case 0xE8: return this.reply(0xE9, [0, Math.round(s.temp) & 255, 0, 0]);
       case 0xE6: {
-        const pct = s.state === 1 ? Math.max(0, Math.min(99, Math.round((7720 - s.mv) / (7720 - s.tgt * s.cells / 1000 * 1000) * 100))) : (s.state === 5 ? 100 : 0);
+        if (s.state === 1 && s.startMv == null) s.startMv = s.mv;
+        if (s.state !== 1) s.startMv = null;
+        const end = s.tgt * s.cells / 1000 * 1000;
+        const pct = s.state === 1 ? Math.max(0, Math.min(100, Math.round((s.mv - end) / Math.max(1, (s.startMv - end)) * 100))) : (s.state === 5 ? 100 : s.lastPct || 0);
+        s.lastPct = pct;
         return this.reply(0xE7, [0, s.state, pct, ...P.le32(0), ...P.le32(Math.round(s.mwh)), ...P.le32(s.ms), 1, s.cells, 0,
           s.tgt & 255, s.tgt >> 8, ...P.le32(s.setma), s.count & 255, s.count >> 8, 0, 0, 0, 0, ...P.le32(s.total), s.err & 255, s.err >> 8]);
       }
@@ -440,7 +444,7 @@ function log(s) {
   if (!$('debugWrap').classList.contains('hidden')) { $('log').textContent = logLines.join('\n'); $('log').scrollTop = 1e9; }
 }
 
-const APP_VERSION = '1.3.0';
+const APP_VERSION = '1.3.1';
 const S = { lastRun: null, runPeak: null, link: null, connected: false, pending: null, userQ: [], rr: 0, fails: 0, work: null, elec: null, temp: null,
   hist: [], lastSample: 0, bound: false, devId: null, stopping: false };
 
@@ -562,9 +566,11 @@ function render() {
   $('vCell').textContent = pack != null && cells ? (pack / cells).toFixed(3) : '--';
   $('vS').textContent = cells ? cells + 'S' : '--';
   $('vW').textContent = Math.round(watts);
-  const pct = w ? w.pct : 0;
-  $('vPct').textContent = pct + '% battery';
-  $('ringArc').setAttribute('stroke-dashoffset', 402 - 402 * pct / 100);
+  // The FD-200 reports how much of the discharge is LEFT (100 → 0, measured from the start voltage to the
+  // cut-off) and switches to 100 when finished. Show it as progress instead.
+  const done = w && !err.length && st === 'run' ? Math.max(0, Math.min(100, 100 - w.pct)) : (st === 'done' ? 100 : 0);
+  $('vPct').textContent = st === 'run' ? done + '% done' : st === 'done' ? 'finished' : '';
+  $('ringArc').setAttribute('stroke-dashoffset', 402 - 402 * done / 100);
   if (w) {
     $('vTime').textContent = fmtT(w.ms); $('vE').textContent = fmtE(w.mwh);
     $('vTgt').textContent = w.tgt > 10 ? (w.tgt / 1000).toFixed(2) + ' V' : '--';
@@ -702,7 +708,9 @@ async function checkFirmware(fw) {
   if (!isVer(fw) || fw === '0.0.0.0' || S.link instanceof DemoLink) return;
   const latest = await latestFirmware();
   if (verCmp(latest.version, fw) <= 0) return;
-  $('fwNote').innerHTML = `⬆ <b>Firmware ${latest.version} is available</b> (this FD-200 has ${fw}${latest.live ? '' : `; built-in list from ${KNOWN_FW.asOf}`}). This app doesn't install firmware. To update, use the official ISD GO app with the FD-200 in Standby, a charged battery plugged in, and the phone close by.`;
+  $('fwNote').innerHTML = (latest.live
+    ? `⬆ <b>Firmware ${latest.version} is available</b> (this FD-200 has ${fw}).`
+    : `⬆ <b>Newer firmware is available</b>: at least ${latest.version} (this FD-200 has ${fw}; the ISD GO app shows the very latest).`) + ` This app doesn't install firmware. To update, use the official ISD GO app with the FD-200 in Standby, a charged battery plugged in, and the phone close by.`;
   $('fwNote').classList.remove('hidden');
 }
 
