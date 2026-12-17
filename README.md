@@ -43,9 +43,10 @@ Lithium batteries can catch fire. Never leave the discharger running unattended,
 The FD-200 speaks a small framed protocol over BLE (service `FFF0`). This app was written from scratch for interoperability, by studying how the official app communicates. It contains no ISDT code. Everything is in `index.html`; `sw.js` provides offline caching.
 
 ## Status
-**Current version: 1.3.1** (shown at the bottom of the app). Early version. Monitoring and start/stop are being verified against real hardware. Issues and logs (⋯ → Debug log → Copy log) welcome.
+**Current version: 1.3.2** (shown at the bottom of the app). Early version. Monitoring and start/stop are being verified against real hardware. Issues and logs (⋯ → Debug log → Copy log) welcome.
 
 ## Changelog
+- **1.3.2**: in-app confirmation and naming dialogs instead of browser pop-ups (which can be blocked in the installed app); buttons visibly react when pressed; a message confirms automatic-discharge changes; taps are recorded in the debug log.
 - **1.3.1**: the ring now shows discharge progress ("% done"). The FD-200's percentage counts down how much of the run is left, not battery charge; it was mislabelled "battery %" in 1.1–1.3. Connect help names the Bluetooth device correctly ("ISDT BLE-Uart"); clearer firmware notice when using the built-in list; help box lines up on wide screens.
 - **1.3.0**: saved presets (stored in your browser; tapping one fills in the Start sheet, you still press Start); change current / cut-off while a discharge is running; automatic-discharge on/off; rename the FD-200; a firmware notice when a newer version exists (points you to the official app; this app never installs firmware).
 - **1.2.0**: "Last run" summary that stays after STOP (energy, time, start → end voltage); version shown in the app footer.

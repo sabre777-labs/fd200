@@ -26,6 +26,10 @@
   .spacer{flex:1}
   button{font:inherit;color:inherit;border:0;border-radius:14px;padding:12px 16px;background:var(--panel2);cursor:pointer}
   button:disabled{opacity:.4;cursor:default}
+  button:active:not(:disabled){transform:scale(.96);filter:brightness(1.35)}
+  button{transition:transform .08s,filter .08s;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+  .dlg input{width:100%;box-sizing:border-box;font:inherit;color:inherit;background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:12px;margin-top:10px}
+  .dlg .err{color:var(--bad);font-size:13px;min-height:1em;margin-top:6px}
   button.primary{background:linear-gradient(135deg,var(--accent),#2bb38c);color:#04110c;font-weight:700}
   button.danger{background:linear-gradient(135deg,#ff6b6b,#e03e3e);color:#fff;font-weight:800}
   button.ghost{background:transparent;border:1px solid var(--line)}
@@ -259,6 +263,14 @@
   </div>
 </div>
 
+<div id="dlg" class="scrim hidden" style="align-items:center">
+  <div class="sheet dlg" style="border-radius:20px;max-width:440px;margin:0 16px">
+    <h3 id="dlgTitle"></h3><div class="muted" id="dlgText" style="white-space:pre-line;font-size:14px"></div>
+    <input id="dlgInput" class="hidden" autocomplete="off"><div class="err" id="dlgErr"></div>
+    <div class="row" style="margin-top:12px"><button class="ghost" id="dlgCancel" style="flex:1">Cancel</button><button class="primary" id="dlgOk" style="flex:1">OK</button></div>
+  </div>
+</div>
+
 <script>
 'use strict';
 /* =====================================================================
@@ -444,7 +456,7 @@ function log(s) {
   if (!$('debugWrap').classList.contains('hidden')) { $('log').textContent = logLines.join('\n'); $('log').scrollTop = 1e9; }
 }
 
-const APP_VERSION = '1.3.1';
+const APP_VERSION = '1.3.2';
 const S = { lastRun: null, runPeak: null, link: null, connected: false, pending: null, userQ: [], rr: 0, fails: 0, work: null, elec: null, temp: null,
   hist: [], lastSample: 0, bound: false, devId: null, stopping: false };
 
@@ -534,7 +546,7 @@ function onFrame(d) {
     case 'auto': S.auto = m.on; $('autoState').textContent = m.on ? 'On: starts by itself when a battery is plugged in' : 'Off'; break;
     case 'autoset':
       if (!m.ok) banner('bannerErr', `The FD-200 refused the automatic-discharge setting (code ${m.code}).`);
-      else S.userQ.push({ cmd: CMD.AUTO_Q, payload: [], optional: true, tries: 0 });
+      else { toast('Automatic discharge turned ' + (S.autoWant ? 'on.' : 'off.')); S.userQ.push({ cmd: CMD.AUTO_Q, payload: [], optional: true, tries: 0 }); }
       break;
     case 'name':
       if (!m.ok) banner('bannerErr', `The FD-200 refused the new name (code ${m.code}).`);
@@ -649,6 +661,21 @@ function drawChart() {
   g.textAlign = 'right'; g.fillText(fmtT(span).replace(/^00:/, '') + ' shown', L + pw, H - 4);
 }
 
+/* ----- in-app dialog (browser pop-ups can be blocked in installed apps) ----- */
+function ask({ title, text = '', input = null, ok = 'OK', check = null }) {
+  return new Promise(res => {
+    $('dlgTitle').textContent = title; $('dlgText').textContent = text; $('dlgErr').textContent = ''; $('dlgOk').textContent = ok;
+    $('dlgInput').classList.toggle('hidden', input == null); if (input != null) $('dlgInput').value = input;
+    $('dlg').classList.remove('hidden'); if (input != null) setTimeout(() => $('dlgInput').focus(), 50);
+    const done = v => { $('dlg').classList.add('hidden'); $('dlgOk').onclick = $('dlgCancel').onclick = $('dlg').onclick = $('dlgInput').onkeydown = null; res(v); };
+    $('dlgOk').onclick = () => { const v = input != null ? $('dlgInput').value : true; const e = check && check(v); if (e) { $('dlgErr').textContent = e; return; } done(v); };
+    $('dlgCancel').onclick = () => done(input != null ? null : false);
+    $('dlg').onclick = e => { if (e.target.id === 'dlg') done(input != null ? null : false); };
+    $('dlgInput').onkeydown = e => { if (e.key === 'Enter') $('dlgOk').onclick(); };
+  });
+}
+function toast(msg) { banner('bannerInfo', msg); clearTimeout(toast.t); toast.t = setTimeout(() => hideBanner('bannerInfo'), 4000); }
+
 /* ----- name ----- */
 function customName() { return S.devId ? localStorage.getItem('fd200.name.' + S.devId) : null; }
 function showName() {
@@ -661,13 +688,13 @@ function showName() {
   $('devname').title = 'Bluetooth name: ' + adv;
   $('nameState').textContent = customName() || suffix || 'Default';
 }
-$('btnRename').onclick = () => {
-  if (!S.connected) return;
-  const n = prompt('New name for the FD-200 (up to 16 letters, numbers or symbols, English keyboard only):', customName() || '');
-  if (n == null) return;
+$('btnRename').onclick = async () => {
+  log('ui: rename tapped');
+  if (!S.connected) return toast('Connect to the FD-200 first.');
+  const n = await ask({ title: 'Rename FD-200', text: 'Up to 16 letters, numbers, spaces or basic symbols.', input: customName() || '', ok: 'Rename',
+    check: v => !v.trim() ? 'Enter a name.' : !/^[\x20-\x7e]{1,16}$/.test(v.trim()) ? 'Use at most 16 plain characters (A-Z, 0-9, spaces, basic symbols).' : null });
+  if (n == null) return log('ui: rename cancelled');
   const t = n.trim();
-  if (!t) return alert('Enter a name.');
-  if (!/^[\x20-\x7e]{1,16}$/.test(t)) return alert('Use at most 16 plain characters (A-Z, 0-9, spaces and basic symbols).');
   const bytes = Array.from(t, c => c.charCodeAt(0)); while (bytes.length < 16) bytes.push(0);
   S.pendingName = t;
   S.userQ = S.userQ.filter(q => q.cmd !== CMD.NAME);
@@ -675,9 +702,11 @@ $('btnRename').onclick = () => {
 };
 
 /* ----- automatic discharge ----- */
-function setAuto(on) {
-  if (!S.connected) return;
-  if (on && !confirm('Turn on automatic discharge?\n\nThe FD-200 will start discharging by itself whenever a battery is plugged in, using the settings stored on the device. Never leave it unattended.')) return;
+async function setAuto(on) {
+  log('ui: automatic discharge ' + (on ? 'On' : 'Off') + ' tapped');
+  if (!S.connected) return toast('Connect to the FD-200 first.');
+  if (on && !(await ask({ title: 'Turn on automatic discharge?', text: 'The FD-200 will start discharging by itself whenever a battery is plugged in, using the settings stored on the device. Never leave it unattended.', ok: 'Turn on' }))) return log('ui: cancelled');
+  S.autoWant = on;
   $('autoState').textContent = 'Sending…';
   S.userQ = S.userQ.filter(q => q.cmd !== CMD.AUTO_SET);
   S.userQ.push({ cmd: CMD.AUTO_SET, payload: [on ? 1 : 0, 0, 0, 0, 0, 0, 0, 0, 0], tries: 0 });
@@ -728,15 +757,15 @@ function buildPresets() {
     b.textContent = (editPresets ? '✕ ' : '') + p.name;
     b.className = editPresets ? 'del' : (p.s === sel.s && p.mv === Math.round(sel.v * 1000) && p.ma === sel.ma ? 'sel' : '');
     b.onclick = () => {
-      if (editPresets) { if (confirm(`Delete preset "${p.name}"?`)) { a.splice(i, 1); savePresets(a); buildPresets(); } return; }
+      if (editPresets) { ask({ title: `Delete preset "${p.name}"?`, ok: 'Delete' }).then(y => { if (y) { a.splice(i, 1); savePresets(a); buildPresets(); } }); return; }
       sel.s = p.s; sel.v = p.mv / 1000; sel.ma = p.ma; buildChips(); updSum();
     };
     $('chipP').appendChild(b);
   });
 }
-$('btnSavePreset').onclick = () => {
+$('btnSavePreset').onclick = async () => {
   const def = `${sel.s}S ${sel.v.toFixed(2)}V ${(sel.ma / 1000).toFixed(sel.ma % 1000 ? 1 : 0)}A`;
-  const n = prompt('Preset name:', def); if (n == null) return;
+  const n = await ask({ title: 'Save preset', text: 'Name for these settings:', input: def, ok: 'Save' }); if (n == null) return;
   const a = loadPresets(); a.push({ name: (n.trim() || def).slice(0, 24), s: sel.s, mv: Math.round(sel.v * 1000), ma: sel.ma });
   savePresets(a); editPresets = false; buildPresets();
 };
@@ -818,7 +847,7 @@ $('btnConnect').onclick = () => connect(false);
 $('btnDemo').onclick = () => connect(true);
 $('lnkDemo2').onclick = e => { e.preventDefault(); connect(true); };
 $('btnDisconnect').onclick = () => S.link && S.link.close();
-$('btnForget').onclick = () => { if (S.devId && confirm('Forget this page\'s pairing token? You will need to put the FD-200 in binding mode again.')) { localStorage.removeItem('fd200.token.' + S.devId); S.link && S.link.close(); } };
+$('btnForget').onclick = async () => { if (S.devId && await ask({ title: 'Forget pairing?', text: 'You will need to put the FD-200 in binding mode again to reconnect.', ok: 'Forget' })) { localStorage.removeItem('fd200.token.' + S.devId); S.link && S.link.close(); } };
 $('btnMenu').onclick = () => $('menuCard').scrollIntoView({ behavior: 'smooth' });
 $('btnDebug').onclick = () => { $('debugWrap').classList.toggle('hidden'); $('log').textContent = logLines.join('\n'); };
 $('btnCopyLog').onclick = () => navigator.clipboard.writeText(logLines.join('\n'));
